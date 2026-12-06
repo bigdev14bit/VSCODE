@@ -1,28 +1,29 @@
-function Queue() {
-    let elements = [];
-    let steps = 0;
+const { assertInteger } = require("./TypeChecks");
 
+function Queue() {
+    /** @type {number[]} */
+    let elements = [];
+
+    /** @param {number} value */
     function enqueue(value) {
-        return elements.push(value);
+        assertInteger(value);
+        elements.push(value);
     }
 
     function dequeue() {
-        return elements.shift();
-    }
-
-    function isEmpty() {
-        if (elements.length == 0) {
-            return true;
-        }
-        return false;
+        return elements.length === 0 ? null : elements.shift();
     }
 
     function front() {
-        return elements[0];
+        return elements.length === 0 ? null : elements[0];
     }
 
     function rear() {
-        return elements[elements.length - 1];
+        return elements.length === 0 ? null : elements[elements.length - 1];
+    }
+
+    function isEmpty() {
+        return elements.length === 0;
     }
 
     function size() {
@@ -34,7 +35,7 @@ function Queue() {
     }
 
     function values() {
-        return elements;
+        return [...elements];
     }
 
     return {
@@ -46,7 +47,7 @@ function Queue() {
         clear,
         values,
         isEmpty
-    }
+    };
 }
 
 module.exports = Queue;
