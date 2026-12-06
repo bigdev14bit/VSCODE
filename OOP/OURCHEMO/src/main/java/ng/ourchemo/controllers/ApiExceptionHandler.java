@@ -1,0 +1,27 @@
+package ng.ourchemo.controllers;
+
+import ng.ourchemo.services.DrugNotFoundException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+	@ExceptionHandler(DrugNotFoundException.class)
+	public ResponseEntity<ProblemDetail> handleDrugNotFound(DrugNotFoundException exception) {
+		return problem(HttpStatus.NOT_FOUND, exception.getMessage());
+	}
+
+	@ExceptionHandler(IllegalArgumentException.class)
+	public ResponseEntity<ProblemDetail> handleInvalidRequest(IllegalArgumentException exception) {
+		return problem(HttpStatus.BAD_REQUEST, exception.getMessage());
+	}
+
+	private ResponseEntity<ProblemDetail> problem(HttpStatus status, String detail) {
+		return ResponseEntity.status(status)
+				.body(ProblemDetail.forStatusAndDetail(status, detail));
+	}
+}

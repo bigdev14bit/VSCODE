@@ -1,6 +1,7 @@
 package ng.ourchemo.services;
 
 import ng.ourchemo.data.dto.AddStockRequest;
+import ng.ourchemo.data.dto.CreateDrugRequest;
 import ng.ourchemo.data.mappers.DrugInventoryMapper;
 import ng.ourchemo.data.models.Batch;
 import ng.ourchemo.data.models.DispensedDrugs;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -97,5 +99,49 @@ class DrugInventoryServiceTest {
 		assertThat(response.quantity()).isEqualTo(14);
 		assertThat(response.batches()).hasSize(2);
 		assertThat(response.batches().get(1).quantityLeft()).isEqualTo(4);
+	}
+
+	@Test
+	void createsDrugWithNormalizedCatalogFieldsAndNoInitialStock() {
+		when(drugRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+		var response = service.createDrug(new CreateDrugRequest("  Paclitaxel ", "  Pfizer  ", 1200));
+
+		assertThat(response.name()).isEqualTo("Paclitaxel");
+		assertThat(response.brand()).isEqualTo("Pfizer");
+		assertThat(response.sellingPrice()).isEqualTo(1200);
+		assertThat(response.quantity()).isZero();
+		assertThat(response.batches()).isEmpty();
+	}
+
+	@Test
+	void rejectsInvalidOrDuplicateCatalogEntries() {
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> service.createDrug(new CreateDrugRequest(" ", "Pfizer", 1200)));
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> service.createDrug(new CreateDrugRequest("Paclitaxel", "Pfizer", -1)));
+
+		when(drugRepository.findByNameAndBrand("Paclitaxel", "Pfizer")).thenReturn(Optional.of(drug));
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> service.createDrug(new CreateDrugRequest("Paclitaxel", "Pfizer", 1200)))
+				.withMessageContaining("already exists");
+		verify(drugRepository, never()).save(any());
+	}
+
+	@Test
+	void returnsCatalogAndIndividualInventoryFromPersistedDrugs() {
+		when(drugRepository.findAll()).thenReturn(List.of(drug));
+
+		assertThat(service.getDrugCatalog()).singleElement()
+				.satisfies(response -> assertThat(response.quantity()).isEqualTo(10));
+		assertThat(service.getDrugInventory(1).quantity()).isEqualTo(10);
+	}
+
+	@Test
+	void reportsMissingDrugForInventoryLookup() {
+		when(drugRepository.findById(9)).thenReturn(Optional.empty());
+
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getDrugInventory(9))
+				.isInstanceOf(DrugNotFoundException.class);
 	}
 }
