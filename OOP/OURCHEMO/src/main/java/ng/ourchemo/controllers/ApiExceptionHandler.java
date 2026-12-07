@@ -1,10 +1,12 @@
 package ng.ourchemo.controllers;
 
 import ng.ourchemo.services.DrugNotFoundException;
+import ng.ourchemo.services.UserAlreadyExistsException;
 import ng.ourchemo.services.UserNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -19,6 +21,16 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(UserNotFoundException.class)
 	public ResponseEntity<ProblemDetail> handleUserNotFound(UserNotFoundException exception) {
 		return problem(HttpStatus.NOT_FOUND, exception.getMessage());
+	}
+
+	@ExceptionHandler(UserAlreadyExistsException.class)
+	public ResponseEntity<ProblemDetail> handleUserAlreadyExists(UserAlreadyExistsException exception) {
+		return problem(HttpStatus.CONFLICT, exception.getMessage());
+	}
+
+	@ExceptionHandler(AuthenticationException.class)
+	public ResponseEntity<ProblemDetail> handleAuthenticationFailure(AuthenticationException exception) {
+		return problem(HttpStatus.UNAUTHORIZED, "Invalid username or password");
 	}
 
 	@ExceptionHandler(IllegalArgumentException.class)

@@ -91,18 +91,18 @@ public class DrugInventoryService {
 	}
 
 	@Transactional
-	public DispensedDrugs dispense(Integer drugId, Integer quantity, Integer dispensedByUserId) {
+	public DispensedDrugs dispense(Integer drugId, Integer quantity, String dispensedByUsername) {
 		if (quantity == null || quantity <= 0) {
 			throw new IllegalArgumentException("Dispensed quantity must be positive");
 		}
-		if (dispensedByUserId == null) {
+		if (dispensedByUsername == null || dispensedByUsername.isBlank()) {
 			throw new IllegalArgumentException("Dispensing user is required");
 		}
 
 		Drug drug = drugRepository.findById(drugId)
 				.orElseThrow(() -> new DrugNotFoundException(drugId));
-		User dispensedBy = userRepository.findById(dispensedByUserId)
-				.orElseThrow(() -> new UserNotFoundException(dispensedByUserId));
+		User dispensedBy = userRepository.findByUsername(dispensedByUsername)
+				.orElseThrow(() -> new UserNotFoundException(dispensedByUsername));
 
 		List<Batch> availableBatches = batchRepository.findAvailableByDrugIdForUpdate(drugId, YearMonth.now());
 		long availableQuantity = availableBatches.stream()

@@ -1,0 +1,7 @@
+## Authentication and authorization
+
+The API uses JSON login with a server-side session. Obtain a CSRF token from `GET /api/auth/csrf`, then send the returned token in the header named by `headerName` together with the `XSRF-TOKEN` cookie on `POST /api/auth/login` and every later state-changing request. The login response contains the account profile; keep the session cookie and do not store or log the password. `POST /api/auth/logout` invalidates the session.
+
+The first administrator is created only when both `OURCHEMO_BOOTSTRAP_ADMIN_USERNAME` and `OURCHEMO_BOOTSTRAP_ADMIN_PASSWORD` are configured. The password must be at least 12 characters. Once the administrator exists, create accounts through the admin-only `POST /api/auth/users` endpoint. New accounts default to the `PHARMACIST` role; only administrators can create drugs, receive stock, or create accounts. Both roles can view inventory and dispense stock. `GET /api/auth/me` returns the authenticated profile without credential fields.
+
+Passwords are stored as BCrypt hashes. On startup, existing non-BCrypt values in the user password column are upgraded before the application accepts requests. Deploy the application behind HTTPS so login credentials and session cookies are protected in transit.

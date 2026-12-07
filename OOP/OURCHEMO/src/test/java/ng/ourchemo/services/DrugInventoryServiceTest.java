@@ -53,7 +53,8 @@ class DrugInventoryServiceTest {
 		when(drugRepository.findById(1)).thenReturn(Optional.of(drug));
 		when(batchRepository.findAvailableByDrugIdForUpdate(1, YearMonth.now())).thenReturn(List.of(batch));
 		user = new User();
-		when(userRepository.findById(42)).thenReturn(Optional.of(user));
+		user.setUsername("pharmacy");
+		when(userRepository.findByUsername("pharmacy")).thenReturn(Optional.of(user));
 		when(dispensedDrugsRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 	}
 
@@ -66,7 +67,7 @@ class DrugInventoryServiceTest {
 		when(batchRepository.findAvailableByDrugIdForUpdate(1, YearMonth.now()))
 				.thenReturn(List.of(earliestExpiry, batch));
 
-		DispensedDrugs sale = service.dispense(1, 3, 42);
+		DispensedDrugs sale = service.dispense(1, 3, "pharmacy");
 
 		assertThat(earliestExpiry.getQuantityLeft()).isEqualTo(1);
 		assertThat(batch.getQuantityLeft()).isEqualTo(10);
@@ -88,7 +89,7 @@ class DrugInventoryServiceTest {
 		when(batchRepository.findAvailableByDrugIdForUpdate(1, YearMonth.now()))
 				.thenReturn(List.of(earliestExpiry, batch));
 
-		DispensedDrugs sale = service.dispense(1, 12, 42);
+		DispensedDrugs sale = service.dispense(1, 12, "pharmacy");
 
 		assertThat(earliestExpiry.getQuantityLeft()).isZero();
 		assertThat(batch.getQuantityLeft()).isEqualTo(2);
@@ -100,7 +101,7 @@ class DrugInventoryServiceTest {
 	@Test
 	void dispenseRejectsInsufficientStockWithoutSavingSale() {
 		assertThatIllegalStateException()
-				.isThrownBy(() -> service.dispense(1, 11, 42));
+				.isThrownBy(() -> service.dispense(1, 11, "pharmacy"));
 
 		assertThat(batch.getQuantityLeft()).isEqualTo(10);
 		verify(dispensedDrugsRepository, never()).save(any());
@@ -108,8 +109,8 @@ class DrugInventoryServiceTest {
 
 	@Test
 	void dispenseRejectsNonPositiveQuantities() {
-		assertThatIllegalArgumentException().isThrownBy(() -> service.dispense(1, 0, 42));
-		assertThatIllegalArgumentException().isThrownBy(() -> service.dispense(1, -1, 42));
+		assertThatIllegalArgumentException().isThrownBy(() -> service.dispense(1, 0, "pharmacy"));
+		assertThatIllegalArgumentException().isThrownBy(() -> service.dispense(1, -1, "pharmacy"));
 	}
 
 	@Test

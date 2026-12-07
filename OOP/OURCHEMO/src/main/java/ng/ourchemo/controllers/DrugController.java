@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.security.Principal;
 import java.util.List;
 
 @RestController
@@ -56,11 +57,12 @@ public class DrugController {
 	@PostMapping("/{drugId}/dispenses")
 	public DispenseResponse dispense(
 			@PathVariable Integer drugId,
-			@RequestBody DispenseDrugRequest request) {
+			@RequestBody DispenseDrugRequest request,
+			Principal principal) {
 		if (request == null) {
 			throw new IllegalArgumentException("Dispense request is required");
 		}
 		return dispenseMapper.toResponse(
-				inventoryService.dispense(drugId, request.quantity(), request.dispensedByUserId()));
+				inventoryService.dispense(drugId, request.quantity(), principal.getName()));
 	}
 }

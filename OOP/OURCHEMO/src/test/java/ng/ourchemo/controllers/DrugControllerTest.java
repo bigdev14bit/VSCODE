@@ -123,12 +123,13 @@ class DrugControllerTest {
 		line.setQuantity(3);
 		line.setUnitPrice(1200);
 		dispense.addDispensedDrug(line);
-		when(inventoryService.dispense(7, 3, 42)).thenReturn(dispense);
+		when(inventoryService.dispense(7, 3, "pharmacy")).thenReturn(dispense);
 
 		mockMvc.perform(post("/api/drugs/7/dispenses")
+					.principal(() -> "pharmacy")
 					.contentType(APPLICATION_JSON)
 					.content("""
-						{"quantity":3,"dispensedByUserId":42}
+						{"quantity":3}
 						"""))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.items[0].quantity").value(3))
@@ -137,13 +138,14 @@ class DrugControllerTest {
 
 	@Test
 	void returnsConflictWhenUnexpiredInventoryIsInsufficient() throws Exception {
-		when(inventoryService.dispense(7, 11, 42))
+		when(inventoryService.dispense(7, 11, "pharmacy"))
 				.thenThrow(new IllegalStateException("Insufficient unexpired stock for drug 7"));
 
 		mockMvc.perform(post("/api/drugs/7/dispenses")
+					.principal(() -> "pharmacy")
 					.contentType(APPLICATION_JSON)
 					.content("""
-						{"quantity":11,"dispensedByUserId":42}
+						{"quantity":11}
 						"""))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.detail").value("Insufficient unexpired stock for drug 7"));

@@ -7,6 +7,7 @@ import ng.ourchemo.services.DrugInventoryService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -27,11 +28,14 @@ class DispensedDrugRepositoryTest {
 	@Autowired
 	private DrugInventoryService inventoryService;
 
+	@Autowired
+	private PasswordEncoder passwordEncoder;
+
 	@Test
 	void savesADispenseWithItsLineAndBatch() {
 		User user = new User();
 		user.setUsername("pharmacy");
-		user.setPassword("secret");
+		user.setPasswordHash(passwordEncoder.encode("secret"));
 		user.setFullName("Pharmacy Staff");
 		users.save(user);
 
@@ -49,7 +53,7 @@ class DispensedDrugRepositoryTest {
 		drug.addBatch(batch);
 		drugs.saveAndFlush(drug);
 
-		var saved = inventoryService.dispense(drug.getId(), 2, user.getId());
+		var saved = inventoryService.dispense(drug.getId(), 2, user.getUsername());
 
 		assertThat(saved.getId()).isNotNull();
 		assertThat(saved.getDispensedDrug()).singleElement().satisfies(savedLine -> {
@@ -65,7 +69,7 @@ class DispensedDrugRepositoryTest {
 	void automaticallyDispensesByExpiryAcrossEligibleBatchesAndSkipsExpiredStock() {
 		User user = new User();
 		user.setUsername("pharmacy-fefo");
-		user.setPassword("secret");
+		user.setPasswordHash(passwordEncoder.encode("secret"));
 		users.save(user);
 
 		Drug drug = new Drug();
@@ -81,7 +85,7 @@ class DispensedDrugRepositoryTest {
 		drug.addBatch(expired);
 		drugs.saveAndFlush(drug);
 
-		var saved = inventoryService.dispense(drug.getId(), 4, user.getId());
+		var saved = inventoryService.dispense(drug.getId(), 4, user.getUsername());
 
 		assertThat(saved.getDispensedDrug()).hasSize(2);
 		assertThat(saved.getDispensedDrug()).extracting("batch").containsExactly(earliestExpiry, laterExpiry);
