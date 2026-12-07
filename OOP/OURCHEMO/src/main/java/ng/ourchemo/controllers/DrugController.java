@@ -2,7 +2,10 @@ package ng.ourchemo.controllers;
 
 import ng.ourchemo.data.dto.AddStockRequest;
 import ng.ourchemo.data.dto.CreateDrugRequest;
+import ng.ourchemo.data.dto.DispenseDrugRequest;
+import ng.ourchemo.data.dto.DispenseResponse;
 import ng.ourchemo.data.dto.DrugInventoryResponse;
+import ng.ourchemo.data.mappers.DispenseMapper;
 import ng.ourchemo.services.DrugInventoryService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,9 +23,11 @@ import java.util.List;
 public class DrugController {
 
 	private final DrugInventoryService inventoryService;
+	private final DispenseMapper dispenseMapper;
 
-	public DrugController(DrugInventoryService inventoryService) {
+	public DrugController(DrugInventoryService inventoryService, DispenseMapper dispenseMapper) {
 		this.inventoryService = inventoryService;
+		this.dispenseMapper = dispenseMapper;
 	}
 
 	@GetMapping
@@ -46,5 +51,16 @@ public class DrugController {
 			@PathVariable Integer drugId,
 			@RequestBody AddStockRequest request) {
 		return inventoryService.addStock(drugId, request);
+	}
+
+	@PostMapping("/{drugId}/dispenses")
+	public DispenseResponse dispense(
+			@PathVariable Integer drugId,
+			@RequestBody DispenseDrugRequest request) {
+		if (request == null) {
+			throw new IllegalArgumentException("Dispense request is required");
+		}
+		return dispenseMapper.toResponse(
+				inventoryService.dispense(drugId, request.quantity(), request.dispensedByUserId()));
 	}
 }

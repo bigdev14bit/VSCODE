@@ -2,6 +2,12 @@ package ng.ourchemo.controllers;
 
 import ng.ourchemo.data.dto.BatchInventoryResponse;
 import ng.ourchemo.data.dto.DrugInventoryResponse;
+import ng.ourchemo.data.mappers.DispenseMapper;
+import ng.ourchemo.data.models.Batch;
+import ng.ourchemo.data.models.DispensedDrug;
+import ng.ourchemo.data.models.DispensedDrugs;
+import ng.ourchemo.data.models.Drug;
+import ng.ourchemo.data.models.User;
 import ng.ourchemo.services.DrugInventoryService;
 import ng.ourchemo.services.DrugNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +37,7 @@ class DrugControllerTest {
 
 	@BeforeEach
 	void setUp() {
-		mockMvc = MockMvcBuilders.standaloneSetup(new DrugController(inventoryService))
+		mockMvc = MockMvcBuilders.standaloneSetup(new DrugController(inventoryService, new DispenseMapper()))
 				.setControllerAdvice(new ApiExceptionHandler())
 				.build();
 	}
@@ -100,6 +106,47 @@ class DrugControllerTest {
 						"""))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.detail").value("Quantity must be positive"));
+	}
+
+	@Test
+	void dispensesQuantityWithoutRequiringAClientSelectedBatch() throws Exception {
+		User user = new User();
+		Drug drug = new Drug();
+		drug.setSellingPrice(1200);
+		Batch batch = new Batch();
+		batch.setQuantityLeft(5);
+		drug.addBatch(batch);
+		DispensedDrugs dispense = new DispensedDrugs();
+		dispense.setDispensedBy(user);
+		DispensedDrug line = new DispensedDrug();
+		line.setBatch(batch);
+		line.setQuantity(3);
+		line.setUnitPrice(1200);
+		dispense.addDispensedDrug(line);
+		when(inventoryService.dispense(7, 3, 42)).thenReturn(dispense);
+
+		mockMvc.perform(post("/api/drugs/7/dispenses")
+					.contentType(APPLICATION_JSON)
+					.content("""
+						{"quantity":3,"dispensedByUserId":42}
+						"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[0].quantity").value(3))
+				.andExpect(jsonPath("$.items[0].unitPrice").value(1200));
+	}
+
+	@Test
+	void returnsConflictWhenUnexpiredInventoryIsInsufficient() throws Exception {
+		when(inventoryService.dispense(7, 11, 42))
+				.thenThrow(new IllegalStateException("Insufficient unexpired stock for drug 7"));
+
+		mockMvc.perform(post("/api/drugs/7/dispenses")
+					.contentType(APPLICATION_JSON)
+					.content("""
+						{"quantity":11,"dispensedByUserId":42}
+						"""))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.detail").value("Insufficient unexpired stock for drug 7"));
 	}
 
 	private DrugInventoryResponse drugResponse(List<BatchInventoryResponse> batches) {

@@ -10,6 +10,7 @@ import ng.ourchemo.data.models.User;
 import ng.ourchemo.data.repositories.BatchRepository;
 import ng.ourchemo.data.repositories.DispensedDrugsRepository;
 import ng.ourchemo.data.repositories.DrugRepository;
+import ng.ourchemo.data.repositories.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -32,11 +33,13 @@ class DrugInventoryServiceTest {
 	private final DrugRepository drugRepository = mock(DrugRepository.class);
 	private final BatchRepository batchRepository = mock(BatchRepository.class);
 	private final DispensedDrugsRepository dispensedDrugsRepository = mock(DispensedDrugsRepository.class);
+	private final UserRepository userRepository = mock(UserRepository.class);
 	private final DrugInventoryService service = new DrugInventoryService(
-			drugRepository, batchRepository, dispensedDrugsRepository, new DrugInventoryMapper());
+			drugRepository, batchRepository, dispensedDrugsRepository, userRepository, new DrugInventoryMapper());
 
 	private Drug drug;
 	private Batch batch;
+	private User user;
 
 	@BeforeEach
 	void setUp() {
@@ -45,20 +48,31 @@ class DrugInventoryServiceTest {
 		batch = new Batch();
 		batch.setPurchaseQuantity(10);
 		batch.setQuantityLeft(10);
+		batch.setExpiryYearMonth(YearMonth.now().plusMonths(3));
 		drug.addBatch(batch);
 		when(drugRepository.findById(1)).thenReturn(Optional.of(drug));
-		when(batchRepository.findByIdForUpdate(2)).thenReturn(Optional.of(batch));
+		when(batchRepository.findAvailableByDrugIdForUpdate(1, YearMonth.now())).thenReturn(List.of(batch));
+		user = new User();
+		when(userRepository.findById(42)).thenReturn(Optional.of(user));
 		when(dispensedDrugsRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 	}
 
 	@Test
-	void dispenseDecrementsTheSelectedBatchAndAssociatesTheSaleLine() {
-		DispensedDrugs sale = service.dispense(1, 2, 3, new User());
+	void dispenseAutomaticallySelectsTheEarliestExpiringBatch() {
+		Batch earliestExpiry = new Batch();
+		earliestExpiry.setQuantityLeft(4);
+		earliestExpiry.setExpiryYearMonth(YearMonth.now().plusMonths(1));
+		drug.addBatch(earliestExpiry);
+		when(batchRepository.findAvailableByDrugIdForUpdate(1, YearMonth.now()))
+				.thenReturn(List.of(earliestExpiry, batch));
 
-		assertThat(batch.getQuantityLeft()).isEqualTo(7);
-		assertThat(drug.getQuantity()).isEqualTo(7);
+		DispensedDrugs sale = service.dispense(1, 3, 42);
+
+		assertThat(earliestExpiry.getQuantityLeft()).isEqualTo(1);
+		assertThat(batch.getQuantityLeft()).isEqualTo(10);
+		assertThat(drug.getQuantity()).isEqualTo(11);
 		assertThat(sale.getDispensedDrug()).singleElement().satisfies(line -> {
-			assertThat(line.getBatch()).isSameAs(batch);
+			assertThat(line.getBatch()).isSameAs(earliestExpiry);
 			assertThat(line.getDrug()).isSameAs(drug);
 			assertThat(line.getQuantity()).isEqualTo(3);
 			assertThat(line.getUnitPrice()).isEqualTo(500);
@@ -66,27 +80,36 @@ class DrugInventoryServiceTest {
 	}
 
 	@Test
-	void dispenseRejectsBatchForAnotherDrugWithoutChangingStock() {
-		Drug otherDrug = new Drug();
-		Batch otherBatch = new Batch();
-		otherBatch.setQuantityLeft(10);
-		otherDrug.addBatch(otherBatch);
-		when(batchRepository.findByIdForUpdate(2)).thenReturn(Optional.of(otherBatch));
+	void dispenseConsumesMultipleBatchesInExpiryOrderWhenRequired() {
+		Batch earliestExpiry = new Batch();
+		earliestExpiry.setQuantityLeft(4);
+		earliestExpiry.setExpiryYearMonth(YearMonth.now().plusMonths(1));
+		drug.addBatch(earliestExpiry);
+		when(batchRepository.findAvailableByDrugIdForUpdate(1, YearMonth.now()))
+				.thenReturn(List.of(earliestExpiry, batch));
 
-		assertThatIllegalArgumentException()
-				.isThrownBy(() -> service.dispense(1, 2, 1, new User()));
+		DispensedDrugs sale = service.dispense(1, 12, 42);
 
-		assertThat(otherBatch.getQuantityLeft()).isEqualTo(10);
-		verify(dispensedDrugsRepository, never()).save(any());
+		assertThat(earliestExpiry.getQuantityLeft()).isZero();
+		assertThat(batch.getQuantityLeft()).isEqualTo(2);
+		assertThat(sale.getDispensedDrug()).hasSize(2);
+		assertThat(sale.getDispensedDrug()).extracting("quantity").containsExactly(4, 8);
+		assertThat(sale.getDispensedDrug()).extracting("batch").containsExactly(earliestExpiry, batch);
 	}
 
 	@Test
 	void dispenseRejectsInsufficientStockWithoutSavingSale() {
 		assertThatIllegalStateException()
-				.isThrownBy(() -> service.dispense(1, 2, 11, new User()));
+				.isThrownBy(() -> service.dispense(1, 11, 42));
 
 		assertThat(batch.getQuantityLeft()).isEqualTo(10);
 		verify(dispensedDrugsRepository, never()).save(any());
+	}
+
+	@Test
+	void dispenseRejectsNonPositiveQuantities() {
+		assertThatIllegalArgumentException().isThrownBy(() -> service.dispense(1, 0, 42));
+		assertThatIllegalArgumentException().isThrownBy(() -> service.dispense(1, -1, 42));
 	}
 
 	@Test

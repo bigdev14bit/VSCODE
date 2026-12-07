@@ -12,10 +12,12 @@ import ng.ourchemo.data.models.User;
 import ng.ourchemo.data.repositories.BatchRepository;
 import ng.ourchemo.data.repositories.DispensedDrugsRepository;
 import ng.ourchemo.data.repositories.DrugRepository;
+import ng.ourchemo.data.repositories.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 
 @Service
@@ -24,16 +26,19 @@ public class DrugInventoryService {
 	private final DrugRepository drugRepository;
 	private final BatchRepository batchRepository;
 	private final DispensedDrugsRepository dispensedDrugsRepository;
+	private final UserRepository userRepository;
 	private final DrugInventoryMapper mapper;
 
 	public DrugInventoryService(
-			DrugRepository drugRepository,
-			BatchRepository batchRepository,
-			DispensedDrugsRepository dispensedDrugsRepository,
-			DrugInventoryMapper mapper) {
+		DrugRepository drugRepository,
+		BatchRepository batchRepository,
+		DispensedDrugsRepository dispensedDrugsRepository,
+		UserRepository userRepository,
+		DrugInventoryMapper mapper) {
 		this.drugRepository = drugRepository;
 		this.batchRepository = batchRepository;
 		this.dispensedDrugsRepository = dispensedDrugsRepository;
+		this.userRepository = userRepository;
 		this.mapper = mapper;
 	}
 
@@ -86,33 +91,47 @@ public class DrugInventoryService {
 	}
 
 	@Transactional
-	public DispensedDrugs dispense(Integer drugId, Integer batchId, int quantity, User dispensedBy) {
-		if (quantity <= 0) {
+	public DispensedDrugs dispense(Integer drugId, Integer quantity, Integer dispensedByUserId) {
+		if (quantity == null || quantity <= 0) {
 			throw new IllegalArgumentException("Dispensed quantity must be positive");
 		}
-		if (dispensedBy == null) {
+		if (dispensedByUserId == null) {
 			throw new IllegalArgumentException("Dispensing user is required");
 		}
 
 		Drug drug = drugRepository.findById(drugId)
-				.orElseThrow(() -> new IllegalArgumentException("Drug not found: " + drugId));
-		Batch batch = batchRepository.findByIdForUpdate(batchId)
-				.orElseThrow(() -> new IllegalArgumentException("Batch not found: " + batchId));
-		if (batch.getDrug() != drug
-				&& (batch.getDrug() == null || drug.getId() == null || !drug.getId().equals(batch.getDrug().getId()))) {
-			throw new IllegalArgumentException("Batch does not belong to drug " + drugId);
+				.orElseThrow(() -> new DrugNotFoundException(drugId));
+		User dispensedBy = userRepository.findById(dispensedByUserId)
+				.orElseThrow(() -> new UserNotFoundException(dispensedByUserId));
+
+		List<Batch> availableBatches = batchRepository.findAvailableByDrugIdForUpdate(drugId, YearMonth.now());
+		long availableQuantity = availableBatches.stream()
+				.mapToLong(Batch::getQuantityLeft)
+				.sum();
+		if (availableQuantity < quantity) {
+			throw new IllegalStateException("Insufficient unexpired stock for drug " + drugId);
 		}
 
-		batch.decreaseQuantityLeft(quantity);
 		DispensedDrugs dispense = new DispensedDrugs();
 		dispense.setDispensedDateTime(LocalDateTime.now());
 		dispense.setDispensedBy(dispensedBy);
 
-		DispensedDrug line = new DispensedDrug();
-		line.setBatch(batch);
-		line.setQuantity(quantity);
-		line.setUnitPrice(drug.getSellingPrice());
-		dispense.addDispensedDrug(line);
+		int remainingQuantity = quantity;
+		for (Batch batch : availableBatches) {
+			if (remainingQuantity == 0) {
+				break;
+			}
+
+			int dispensedQuantity = Math.min(remainingQuantity, batch.getQuantityLeft());
+			batch.decreaseQuantityLeft(dispensedQuantity);
+
+			DispensedDrug line = new DispensedDrug();
+			line.setBatch(batch);
+			line.setQuantity(dispensedQuantity);
+			line.setUnitPrice(drug.getSellingPrice());
+			dispense.addDispensedDrug(line);
+			remainingQuantity -= dispensedQuantity;
+		}
 
 		return dispensedDrugsRepository.save(dispense);
 	}
